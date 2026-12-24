@@ -14,5 +14,5 @@ A lightweight, modular Bash CLI tool for fetching, extracting, compiling, and ru
 
 ```bash
 git clone https://github.com/chopin0l/Theory-Compiler.git
-cd theory
+cd Theory-Compiler
 bash theory --install
