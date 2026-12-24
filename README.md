@@ -13,6 +13,6 @@ A lightweight, modular Bash CLI tool for fetching, extracting, compiling, and ru
 ## Installation
 
 ```bash
-git clone https://github.com
+git clone https://github.com/chopin0l/Theory-Compiler.git
 cd theory
 bash theory --install
