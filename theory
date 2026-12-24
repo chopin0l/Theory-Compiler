@@ -1,0 +1,678 @@
+#!/bin/bash
+
+VERSION="1.0"
+ADMIN_HASH="f646795992c717a5de318d8e6339a06f594d3fd394913ba9854eed17801e24d5"
+GCC_FLAGS="-Wall -Wextra"
+BAR_DURATION="3"
+AUTO_OPEN_DIR="true"
+THEME="sunset"
+
+# Apply active color theme
+load_theme() {
+    case "$THEME" in
+        ocean)
+            C1='\033[1;97m'
+            C2='\033[1;96m'
+            C3='\033[1;36m'
+            C4='\033[1;94m'
+            C5='\033[1;34m'
+            ACCENT='\033[1;36m'
+            ;;
+        matrix)
+            C1='\033[1;97m'
+            C2='\033[1;92m'
+            C3='\033[1;38;5;46m'
+            C4='\033[1;32m'
+            C5='\033[1;38;5;28m'
+            ACCENT='\033[1;92m'
+            ;;
+        synthwave)
+            C1='\033[1;97m'
+            C2='\033[1;38;5;213m'
+            C3='\033[1;38;5;201m'
+            C4='\033[1;38;5;165m'
+            C5='\033[1;38;5;93m'
+            ACCENT='\033[1;38;5;213m'
+            ;;
+        sunset|*)
+            C1='\033[1;97m'
+            C2='\033[1;38;5;223m'
+            C3='\033[1;38;5;215m'
+            C4='\033[1;38;5;208m'
+            C5='\033[1;38;5;202m'
+            ACCENT='\033[1;38;5;208m'
+            ;;
+    esac
+}
+
+# ASCII Logo (THEORY)
+print_logo() {
+    load_theme
+    local NC='\033[0m'
+    echo -e "${C1} _________  ___  ___  _______   ________  ________      ___    ___ ${NC}"
+    echo -e "${C1}|\\___   ___\\\\  \\|\\  \\|\\  ___ \\ |\\   __  \\|\\   __  \\    |\\  \\  /  /|${NC}"
+    echo -e "${C2}\\|___ \\  \\_\\ \\  \\\\\\  \\ \\   __/|\\ \\  \\|\\  \\ \\  \\|\\  \\   \\ \\  \\/  / /${NC}"
+    echo -e "${C3}     \\ \\  \\ \\ \\   __  \\ \\  \\_|/_\\ \\  \\\\\\  \\ \\   _  _\\   \\ \\    / / ${NC}"
+    echo -e "${C4}      \\ \\  \\ \\ \\  \\ \\  \\ \\  \\_|\\ \\ \\  \\\\\\  \\ \\  \\\\  \\|   \\/   / /  ${NC}"
+    echo -e "${C4}       \\ \\__\\ \\ \\__\\ \\__\\ \\_______\\ \\_______\\ \\__\\\\ _\\ __/   / /   ${NC}"
+    echo -e "${C5}        \\|__|  \\|__|\\|__|\\|_______|\\|_______|\\|__|\\|__|\\____/ /    ${NC}"
+    echo -e "${C5}                                                      \\|____|/     ${NC}"
+}
+
+# Print version
+print_version() {
+    echo "Theory v$VERSION"
+}
+
+# Verify admin password via SHA-256 hash
+verify_admin() {
+    local input_pass
+    local input_hash
+    read -rsp "🔒 Enter admin password: " input_pass
+    echo ""
+
+    input_hash=$(printf '%s' "$input_pass" | sha256sum | awk '{print $1}')
+
+    if [ "$input_hash" != "$ADMIN_HASH" ]; then
+        echo "❌ Access denied: Incorrect password."
+        exit 1
+    fi
+}
+
+# Public installer / PATH setup (works via 'bash theory --install' or './theory --install')
+install_theory() {
+    local script_path
+    script_path="$(realpath "$0" 2>/dev/null || echo "$0")"
+    local target_dir="$HOME/bin"
+    local target_file="$target_dir/theory"
+
+    mkdir -p "$target_dir"
+
+    if [ "$script_path" != "$target_file" ]; then
+        cp "$script_path" "$target_file"
+    fi
+    chmod +x "$target_file"
+
+    local updated_rc=false
+    for rc in "$HOME/.bashrc" "$HOME/.zshrc"; do
+        if [ -f "$rc" ] && ! grep -q 'HOME/bin' "$rc"; then
+            echo '' >> "$rc"
+            echo '# Added by Theory installer' >> "$rc"
+            echo 'export PATH="$HOME/bin:$PATH"' >> "$rc"
+            updated_rc=true
+        fi
+    done
+
+    echo "✅ Theory v$VERSION installed to $target_file!"
+    if $updated_rc; then
+        echo "📌 Added ~/bin to your shell PATH. Run 'source ~/.bashrc' (or restart terminal) to apply."
+    else
+        echo "📌 ~/bin is already configured in your PATH."
+    fi
+}
+
+# Hidden admin: Guided no-code interactive settings editor
+admin_edit() {
+    verify_admin
+    local script_path
+    script_path="$(realpath "$0" 2>/dev/null || echo "$0")"
+
+    if [ ! -w "$script_path" ]; then
+        echo "❌ Error: No write permission for '$script_path'. Try running with sudo."
+        exit 1
+    fi
+
+    cp "$script_path" "${script_path}.bak"
+
+    local WHITE='\033[1;97m'
+    local GREEN='\033[1;32m'
+    local DIM='\033[0;37m'
+    local NC='\033[0m'
+
+    while true; do
+        load_theme
+        clear
+        print_logo
+        echo ""
+        echo -e "${ACCENT}=== THEORY INTERACTIVE SETTINGS EDITOR ===${NC}"
+        echo -e "${DIM}(Backup automatically saved to ${script_path}.bak)${NC}"
+        echo ""
+        echo -e "  ${WHITE}1)${NC} Version Number          ${DIM}[Current: v$VERSION]${NC}"
+        echo -e "  ${WHITE}2)${NC} Color Theme             ${DIM}[Current: $THEME]${NC}"
+        echo -e "  ${WHITE}3)${NC} Admin Password          ${DIM}[Protected by SHA-256]${NC}"
+        echo -e "  ${WHITE}4)${NC} Compiler Options        ${DIM}[Current: $GCC_FLAGS]${NC}"
+        echo -e "  ${WHITE}5)${NC} Progress Bar Duration   ${DIM}[Current: ${BAR_DURATION}s]${NC}"
+        echo -e "  ${WHITE}6)${NC} Auto-Open File Manager  ${DIM}[Current: $AUTO_OPEN_DIR]${NC}"
+        echo -e "  ${WHITE}7)${NC} Reset to Factory Defaults"
+        echo -e "  ${WHITE}8)${NC} Undo Current Session    ${DIM}[Restore from backup]${NC}"
+        echo -e "  ${WHITE}0)${NC} Save & Exit"
+        echo ""
+        read -rp "Choose an option [0-8]: " choice
+
+        case "$choice" in
+            1)
+                echo ""
+                read -rp "Enter new version number (e.g. 1.1): " new_ver
+                new_ver="${new_ver#v}"
+                if [ -n "$new_ver" ]; then
+                    VERSION="$new_ver"
+                    sed -i "s/^VERSION=\"[^\"]*\"/VERSION=\"$VERSION\"/" "$script_path"
+                    echo -e "${GREEN}✅ Version updated to v$VERSION!${NC}"
+                else
+                    echo "❌ Version unchanged."
+                fi
+                sleep 1.2
+                ;;
+            2)
+                echo ""
+                echo "Select a color theme:"
+                echo "  1) Sunset    (White & Orange - Default)"
+                echo "  2) Ocean     (Cyan & Deep Blue)"
+                echo "  3) Matrix    (White & Hacker Green)"
+                echo "  4) Synthwave (Neon Pink & Purple)"
+                read -rp "Pick theme [1-4]: " t_choice
+                case "$t_choice" in
+                    1) THEME="sunset" ;;
+                    2) THEME="ocean" ;;
+                    3) THEME="matrix" ;;
+                    4) THEME="synthwave" ;;
+                    *) echo "❌ Invalid choice."; sleep 1; continue ;;
+                esac
+                sed -i "s/^THEME=\"[^\"]*\"/THEME=\"$THEME\"/" "$script_path"
+                echo -e "${GREEN}✅ Color theme set to: $THEME!${NC}"
+                sleep 1.2
+                ;;
+            3)
+                echo ""
+                read -rsp "Enter new admin password: " pass1
+                echo ""
+                read -rsp "Confirm new admin password: " pass2
+                echo ""
+                if [ -z "$pass1" ]; then
+                    echo "❌ Password cannot be empty."
+                elif [ "$pass1" != "$pass2" ]; then
+                    echo "❌ Passwords did not match."
+                else
+                    ADMIN_HASH=$(printf '%s' "$pass1" | sha256sum | awk '{print $1}')
+                    sed -i "s/^ADMIN_HASH=\"[^\"]*\"/ADMIN_HASH=\"$ADMIN_HASH\"/" "$script_path"
+                    echo -e "${GREEN}✅ Admin password updated!${NC}"
+                fi
+                sleep 1.2
+                ;;
+            4)
+                echo ""
+                echo "Select a compiler preset:"
+                echo "  1) Standard with Warnings (-Wall -Wextra)"
+                echo "  2) Fast Optimization (-O2 -Wall)"
+                echo "  3) Math Library Included (-Wall -Wextra -lm)"
+                echo "  4) Minimal / No Warnings (-O0)"
+                read -rp "Pick preset [1-4]: " preset
+                case "$preset" in
+                    1) GCC_FLAGS="-Wall -Wextra" ;;
+                    2) GCC_FLAGS="-O2 -Wall" ;;
+                    3) GCC_FLAGS="-Wall -Wextra -lm" ;;
+                    4) GCC_FLAGS="-O0" ;;
+                    *) echo "❌ Invalid choice."; sleep 1; continue ;;
+                esac
+                sed -i "s/^GCC_FLAGS=\"[^\"]*\"/GCC_FLAGS=\"$GCC_FLAGS\"/" "$script_path"
+                echo -e "${GREEN}✅ Compiler options set to: $GCC_FLAGS${NC}"
+                sleep 1.2
+                ;;
+            5)
+                echo ""
+                echo "Select progress bar speed:"
+                echo "  1) Instant (0 seconds)"
+                echo "  2) Fast    (1 second)"
+                echo "  3) Normal  (3 seconds)"
+                echo "  4) Slow    (5 seconds)"
+                read -rp "Pick speed [1-4]: " speed
+                case "$speed" in
+                    1) BAR_DURATION="0" ;;
+                    2) BAR_DURATION="1" ;;
+                    3) BAR_DURATION="3" ;;
+                    4) BAR_DURATION="5" ;;
+                    *) echo "❌ Invalid choice."; sleep 1; continue ;;
+                esac
+                sed -i "s/^BAR_DURATION=\"[^\"]*\"/BAR_DURATION=\"$BAR_DURATION\"/" "$script_path"
+                echo -e "${GREEN}✅ Progress bar duration set to ${BAR_DURATION}s!${NC}"
+                sleep 1.2
+                ;;
+            6)
+                if [ "$AUTO_OPEN_DIR" = "true" ]; then
+                    AUTO_OPEN_DIR="false"
+                else
+                    AUTO_OPEN_DIR="true"
+                fi
+                sed -i "s/^AUTO_OPEN_DIR=\"[^\"]*\"/AUTO_OPEN_DIR=\"$AUTO_OPEN_DIR\"/" "$script_path"
+                echo -e "\n${GREEN}✅ Auto-Open File Manager set to: $AUTO_OPEN_DIR${NC}"
+                sleep 1.2
+                ;;
+            7)
+                echo ""
+                read -rp "⚠️  Reset all settings to factory defaults (v1.0)? [y/N]: " confirm
+                if [[ "$confirm" =~ ^[Yy]$ ]]; then
+                    VERSION="1.0"
+                    GCC_FLAGS="-Wall -Wextra"
+                    BAR_DURATION="3"
+                    AUTO_OPEN_DIR="true"
+                    THEME="sunset"
+                    sed -i 's/^VERSION="[^"]*"/VERSION="1.0"/' "$script_path"
+                    sed -i 's/^GCC_FLAGS="[^"]*"/GCC_FLAGS="-Wall -Wextra"/' "$script_path"
+                    sed -i 's/^BAR_DURATION="[^"]*"/BAR_DURATION="3"/' "$script_path"
+                    sed -i 's/^AUTO_OPEN_DIR="[^"]*"/AUTO_OPEN_DIR="true"/' "$script_path"
+                    sed -i 's/^THEME="[^"]*"/THEME="sunset"/' "$script_path"
+                    echo -e "${GREEN}🔄 Reset to factory defaults (v1.0)!${NC}"
+                else
+                    echo "Reset cancelled."
+                fi
+                sleep 1.2
+                ;;
+            8)
+                if [ -f "${script_path}.bak" ]; then
+                    cp "${script_path}.bak" "$script_path"
+                    chmod +x "$script_path"
+                    echo -e "\n${GREEN}🔄 Changes undone! Reloading settings...${NC}"
+                    sleep 1.2
+                    exec "$script_path" --edit
+                else
+                    echo -e "\n❌ No backup file found."
+                    sleep 1.2
+                fi
+                ;;
+            0)
+                echo -e "\n${GREEN}✅ All settings saved! Exiting editor.${NC}"
+                exit 0
+                ;;
+            *)
+                echo -e "\n❌ Please enter a number from 0 to 8."
+                sleep 1
+                ;;
+        esac
+    done
+}
+
+# Print usage summary
+print_usage() {
+    echo "Usage: theory [-tvmeGozr] [--install] [target]"
+    echo ""
+    echo "Flags (can be combined, e.g. -tv, -eo, -or, -zr):"
+    echo "  -G <url>       Fetch source code/archive/repo from URL (no compiling)"
+    echo "  -e <archive>   Extract .zip, .tar.gz, .tgz, or .tar.xz (no compiling)"
+    echo "  -o <target>    Compile a .c file or directory of .c files and open folder"
+    echo "  -z <url>       All-in-one: Fetch, Extract (if archive), and Compile"
+    echo "  -r [binary]    Run a compiled executable standalone or after -o / -z"
+    echo "  -t             Print ASCII logo"
+    echo "  -v             Print version"
+    echo "  -m             Print the full Theory manual"
+    echo "  --install      Install Theory to ~/bin and add it to your PATH"
+}
+
+# Print full manual
+print_manual() {
+    load_theme
+    local WHITE='\033[1;97m'
+    local DIM='\033[0;37m'
+    local NC='\033[0m'
+
+    print_logo
+    echo ""
+    echo -e "${ACCENT}NAME${NC}"
+    echo -e "    ${WHITE}theory${NC} - modular C source fetcher, extractor, and compiler (v$VERSION)"
+    echo ""
+    echo -e "${ACCENT}SYNOPSIS${NC}"
+    echo -e "    ${WHITE}theory${NC} [-tvmeGozr] [--install] [TARGET]"
+    echo ""
+    echo -e "${ACCENT}DESCRIPTION${NC}"
+    echo "    Theory separates fetching (-G), extracting (-e), compiling (-o), and"
+    echo "    executing (-r) into modular flags that can be used individually, chained"
+    echo "    together, or run all at once with -z."
+    echo ""
+    echo -e "${ACCENT}OPTIONS${NC}"
+    echo -e "    ${WHITE}-G <url>${NC}"
+    echo "        Fetches source code from any URL (Git repo without .git bloat,"
+    echo "        raw source file, or remote archive) into the current directory."
+    echo "        Does not extract or compile unless paired with -e or -o."
+    echo ""
+    echo -e "    ${WHITE}-e <archive>${NC}"
+    echo "        Extracts a .zip, .tar.gz, .tgz, or .tar.xz archive into a"
+    echo "        local folder. Does not compile unless paired with -o."
+    echo ""
+    echo -e "    ${WHITE}-o <file.c | dir>${NC}"
+    echo "        Compiles a single .c file or all .c files inside a directory"
+    echo "        using GCC ($GCC_FLAGS) and opens the output directory."
+    echo ""
+    echo -e "    ${WHITE}-z <url>${NC}"
+    echo "        All-in-one shortcut: fetches from <url>, extracts if it is an"
+    echo "        archive, and compiles all C source files inside."
+    echo ""
+    echo -e "    ${WHITE}-r [executable]${NC}"
+    echo "        Executes a binary standalone (e.g. theory -r ./main) or runs the"
+    echo "        newly compiled program right after -o or -z finishes."
+    echo ""
+    echo -e "    ${WHITE}-t${NC}"
+    echo "        Prints the Theory ASCII banner."
+    echo ""
+    echo -e "    ${WHITE}-v${NC}"
+    echo "        Prints the installed version of Theory."
+    echo ""
+    echo -e "    ${WHITE}-m${NC}"
+    echo "        Displays this manual page."
+    echo ""
+    echo -e "    ${WHITE}--install${NC}"
+    echo "        Installs Theory into ~/bin/theory, makes it executable, and"
+    echo "        adds ~/bin to your ~/.bashrc and ~/.zshrc PATH automatically."
+    echo "        (Run via 'bash theory --install' on a fresh system.)"
+    echo ""
+    echo -e "${ACCENT}EXAMPLES${NC}"
+    echo -e "    ${DIM}# Install Theory on a new system${NC}"
+    echo "    bash ~/Downloads/theory --install"
+    echo ""
+    echo -e "    ${DIM}# Compile main.c and immediately run the program${NC}"
+    echo "    theory -or main.c"
+    echo ""
+    echo -e "    ${DIM}# Run an already-compiled executable standalone${NC}"
+    echo "    theory -r ./main"
+    echo ""
+    echo -e "    ${DIM}# Fetch, extract, compile, and run a remote project in one step${NC}"
+    echo "    theory -zr https://example.com"
+    echo ""
+}
+
+# Progress bar animation
+progress_bar() {
+    local duration="$BAR_DURATION"
+    local width=50
+
+    if [ "$duration" -le 0 ] 2>/dev/null; then
+        printf "["
+        printf "%${width}s" | tr ' ' '█'
+        printf "] 100%%\n"
+        return
+    fi
+
+    local start_time=$(date +%s)
+    local end_time=$((start_time + duration))
+    
+    while [ $(date +%s) -lt $end_time ]; do
+        local elapsed=$(($(date +%s) - start_time))
+        local progress=$((elapsed * 100 / duration))
+        local filled=$((progress * width / 100))
+        local empty=$((width - filled))
+        
+        printf "\r["
+        printf "%${filled}s" | tr ' ' '█'
+        printf "%${empty}s" | tr ' ' '░'
+        printf "] %d%%" $progress
+        
+        sleep 0.1
+    done
+    
+    printf "\r["
+    printf "%${width}s" | tr ' ' '█'
+    printf "] 100%%\n"
+    sleep 0.3
+}
+
+# Open file manager helper
+open_dir() {
+    [ "$AUTO_OPEN_DIR" != "true" ] && return
+
+    local target="$1"
+    if command -v xdg-open &> /dev/null; then
+        xdg-open "$target" &> /dev/null &
+    elif command -v nautilus &> /dev/null; then
+        nautilus "$target" &> /dev/null &
+    elif command -v dolphin &> /dev/null; then
+        dolphin "$target" &> /dev/null &
+    elif command -v thunar &> /dev/null; then
+        thunar "$target" &> /dev/null &
+    else
+        echo "No file manager found. Output is at: $target"
+    fi
+}
+
+# Step 1: Fetch from URL (sets LAST_TARGET for downstream flags)
+do_fetch() {
+    local raw_url="$1"
+
+    if [[ ! "$raw_url" =~ ^https?:// ]]; then
+        raw_url="https://$raw_url"
+    fi
+
+    # Convert GitHub web 'blob' URLs to direct raw file URLs automatically
+    if [[ "$raw_url" =~ ^https://github\.com/([^/]+)/([^/]+)/blob/(.+)$ ]]; then
+        raw_url="https://githubusercontent.com{BASH_REMATCH[1]}/${BASH_REMATCH[2]}/${BASH_REMATCH[3]}"
+    fi
+
+    local clean_url="${raw_url%%\?*}"
+    local filename=$(basename "$clean_url")
+
+    echo "🌐 Fetching from $raw_url..."
+    progress_bar
+
+    if command -v git &> /dev/null && [[ ! "$clean_url" =~ \.(c|h|cpp|hpp|py|js|rs|go|txt|md|zip|tar\.gz|tgz|tar\.xz)$ ]]; then
+        local repo_name=$(basename "$clean_url" .git)
+        [ -z "$repo_name" ] && repo_name="source_code"
+
+        if GIT_TERMINAL_PROMPT=0 git clone --depth 1 -q "$raw_url" "./$repo_name" &> /dev/null; then
+            rm -rf "./$repo_name/.git"
+            echo "✅ Source code saved to: ./$repo_name"
+            LAST_TARGET="./$repo_name"
+            return
+        fi
+    fi
+
+    [ -z "$filename" ] && filename="source.c"
+    if curl -fsSL "$raw_url" -o "./$filename" && [ -s "./$filename" ]; then
+        echo "✅ Downloaded: ./$filename"
+        LAST_TARGET="./$filename"
+    else
+        rm -f "./$filename"
+        echo "❌ Error: Could not fetch from '$raw_url'."
+        exit 1
+    fi
+}
+
+# Step 2: Extract archive only (sets LAST_TARGET for downstream -o)
+do_extract() {
+    local archive="$1"
+
+    if [ ! -f "$archive" ]; then
+        echo "❌ Error: Archive '$archive' not found."
+        exit 1
+    fi
+
+    local base=$(basename "$archive")
+    local folder_name="${base%.tar.gz}"
+    folder_name="${folder_name%.tar.xz}"
+    folder_name="${folder_name%.tgz}"
+    folder_name="${folder_name%.zip}"
+    [ "$folder_name" = "$base" ] && folder_name="${base}_extracted"
+
+    mkdir -p "./$folder_name"
+
+    echo "📦 Extracting $archive..."
+    progress_bar
+
+    case "$archive" in
+        *.zip)
+            unzip -q "$archive" -d "./$folder_name"
+            ;;
+        *.tar.gz|*.tgz)
+            tar -xzf "$archive" -C "./$folder_name"
+            ;;
+        *.tar.xz)
+            tar -xJf "$archive" -C "./$folder_name"
+            ;;
+        *)
+            echo "❌ Error: Unsupported archive format. Use .zip, .tar.gz, .tgz, or .tar.xz"
+            rmdir "./$folder_name" 2>/dev/null
+            exit 1
+            ;;
+    esac
+
+    echo "✅ Extracted to: ./$folder_name"
+    LAST_TARGET="./$folder_name"
+}
+
+# Step 3: Compile a single .c file or all .c files in a directory
+do_compile() {
+    local target="$1"
+
+    if [ ! -e "$target" ]; then
+        echo "❌ Error: Target '$target' not found."
+        exit 1
+    fi
+
+    if [ -f "$target" ]; then
+        local out_name=$(basename "$target" .c)
+        [ "$out_name" = "$(basename "$target")" ] && out_name="output"
+
+        echo "🔨 Compiling $target..."
+        progress_bar
+
+        if gcc $GCC_FLAGS -o "./$out_name" "$target"; then
+            echo "✅ Compilation successful: ./$out_name"
+            COMPILED_BIN="./$out_name"
+            [ "$AUTO_OPEN_DIR" = "true" ] && echo "📂 Opening file manager..."
+            open_dir "."
+        else
+            echo "❌ Compilation failed."
+            exit 1
+        fi
+    elif [ -d "$target" ]; then
+        local cfiles=()
+        while IFS= read -r -d '' file; do
+            cfiles+=("$file")
+        done < <(find "$target" -name "*.c" -print0)
+
+        if [ ${#cfiles[@]} -eq 0 ]; then
+            echo "❌ Error: No .c source files found in '$target'."
+            exit 1
+        fi
+
+        local dir_clean=$(basename "$target")
+        local out_name="${dir_clean}_out"
+        [ "$dir_clean" = "." ] && out_name="output"
+
+        echo "🔨 Compiling ${#cfiles[@]} C file(s) from $target..."
+        progress_bar
+
+        if gcc $GCC_FLAGS -I"$target" -o "./$out_name" "${cfiles[@]}"; then
+            echo "✅ Compilation successful: ./$out_name"
+            COMPILED_BIN="./$out_name"
+            [ "$AUTO_OPEN_DIR" = "true" ] && echo "📂 Opening file manager..."
+            open_dir "."
+        else
+            echo "❌ Compilation failed."
+            exit 1
+        fi
+    fi
+}
+
+# Step 4: Execute compiled binary (works standalone or after -o / -z)
+do_run() {
+    local run_target="$COMPILED_BIN"
+
+    if [ -z "$run_target" ]; then
+        run_target="$LAST_TARGET"
+        if [ ! -x "$run_target" ] && [ -x "./$run_target" ]; then
+            run_target="./$run_target"
+        fi
+    fi
+
+    if [ -z "$run_target" ] || [ ! -e "$run_target" ]; then
+        echo "❌ Error: Executable '$run_target' not found."
+        exit 1
+    fi
+
+    if [ ! -x "$run_target" ]; then
+        echo "❌ Error: '$run_target' is not executable (try compiling it first with -o)."
+        exit 1
+    fi
+
+    echo "🚀 Running $run_target..."
+    echo "----------------------------------------"
+    "$run_target"
+    local exit_code=$?
+    echo "----------------------------------------"
+    echo "🏁 Program exited with code $exit_code."
+}
+
+# Handle long options before getopts
+case "$1" in
+    --edit)
+        admin_edit
+        exit 0
+        ;;
+    --install)
+        install_theory
+        exit 0
+        ;;
+esac
+
+# Parse short flags
+if [ $# -eq 0 ]; then
+    print_logo
+    echo ""
+    print_usage
+    exit 1
+fi
+
+FLAG_T=false
+FLAG_V=false
+FLAG_M=false
+FLAG_G=false
+FLAG_E=false
+FLAG_O=false
+FLAG_R=false
+FLAG_Z=false
+
+while getopts ":tvmeGozr" opt; do
+    case "$opt" in
+        t) FLAG_T=true ;;
+        v) FLAG_V=true ;;
+        m) FLAG_M=true ;;
+        G) FLAG_G=true ;;
+        e) FLAG_E=true ;;
+        o) FLAG_O=true ;;
+        r) FLAG_R=true ;;
+        z)
+            FLAG_Z=true
+            FLAG_G=true
+            FLAG_O=true
+            ;;
+        \?)
+            echo "Error: Unknown flag '-$OPTARG'"
+            print_usage
+            exit 1
+            ;;
+    esac
+done
+
+shift $((OPTIND - 1))
+LAST_TARGET="$1"
+COMPILED_BIN=""
+
+# Execute info flags in order
+$FLAG_T && print_logo
+$FLAG_V && print_version
+$FLAG_M && print_manual
+
+# Execute pipeline flags in logical order: Fetch (-G) -> Extract (-e) -> Compile (-o) -> Run (-r)
+if $FLAG_G || $FLAG_E || $FLAG_O || $FLAG_R; then
+    if [ -z "$LAST_TARGET" ]; then
+        echo "Error: Missing target file, archive, or URL."
+        exit 1
+    fi
+
+    $FLAG_G && do_fetch "$LAST_TARGET"
+
+    # Extract if -e was explicitly passed, OR if -z was passed and the fetched file is an archive
+    if $FLAG_E || { $FLAG_Z && [[ "$LAST_TARGET" =~ \.(zip|tar\.gz|tgz|tar\.xz)$ ]]; }; then
+        do_extract "$LAST_TARGET"
+    fi
+
+    $FLAG_O && do_compile "$LAST_TARGET"
+    $FLAG_R && do_run
+fi
