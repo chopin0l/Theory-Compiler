@@ -2,6 +2,11 @@
 
 All notable changes to **Theory** are documented in this file.
 
+## [1.2]
+- **Linux Kernel Compilation (`-o` / `-z`):** Automatically detects Linux kernel source trees (`Kconfig`, `arch/`, `kernel/`), generates a default `.config` via `make defconfig` if missing, and compiles across all CPU cores (`make -j$(nproc)`).
+- **Build-System Auto-Detection:** Added native support for `Makefile` and `CMakeLists.txt` projects alongside single-file and multi-file C builds.
+- **Smart Execution Guard (`-r`):** Automatically skips direct binary execution when compiling a bootable Linux kernel image.
+
 ## [1.1]
 - **Installer Auto-Cleanup (`--install`):** Automatically deletes the cloned `Theory-Compiler` directory after copying `theory` into `~/bin/theory`.
 - **Local Binary Priority (`-r`):** Updated `-r` to check `./<binary>` in the current directory first so names like `test` don't collide with built-in system binaries.

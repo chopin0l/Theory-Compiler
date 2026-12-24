@@ -1,6 +1,6 @@
 #!/bin/bash
 
-VERSION="1.1"
+VERSION="1.2"
 ADMIN_HASH="f646795992c717a5de318d8e6339a06f594d3fd394913ba9854eed17801e24d5"
 GCC_FLAGS="-Wall -Wextra"
 BAR_DURATION="3"
@@ -160,7 +160,7 @@ admin_edit() {
         case "$choice" in
             1)
                 echo ""
-                read -rp "Enter new version number (e.g. 1.2): " new_ver
+                read -rp "Enter new version number (e.g. 1.3): " new_ver
                 new_ver="${new_ver#v}"
                 if [ -n "$new_ver" ]; then
                     VERSION="$new_ver"
@@ -259,19 +259,19 @@ admin_edit() {
                 ;;
             7)
                 echo ""
-                read -rp "⚠️  Reset all settings to factory defaults (v1.1)? [y/N]: " confirm
+                read -rp "⚠️  Reset all settings to factory defaults (v1.2)? [y/N]: " confirm
                 if [[ "$confirm" =~ ^[Yy]$ ]]; then
-                    VERSION="1.1"
+                    VERSION="1.2"
                     GCC_FLAGS="-Wall -Wextra"
                     BAR_DURATION="3"
                     AUTO_OPEN_DIR="true"
                     THEME="sunset"
-                    sed -i 's/^VERSION="[^"]*"/VERSION="1.1"/' "$script_path"
+                    sed -i 's/^VERSION="[^"]*"/VERSION="1.2"/' "$script_path"
                     sed -i 's/^GCC_FLAGS="[^"]*"/GCC_FLAGS="-Wall -Wextra"/' "$script_path"
                     sed -i 's/^BAR_DURATION="[^"]*"/BAR_DURATION="3"/' "$script_path"
                     sed -i 's/^AUTO_OPEN_DIR="[^"]*"/AUTO_OPEN_DIR="true"/' "$script_path"
                     sed -i 's/^THEME="[^"]*"/THEME="sunset"/' "$script_path"
-                    echo -e "${GREEN}🔄 Reset to factory defaults (v1.1)!${NC}"
+                    echo -e "${GREEN}🔄 Reset to factory defaults (v1.2)!${NC}"
                 else
                     echo "Reset cancelled."
                 fi
@@ -308,7 +308,7 @@ print_usage() {
     echo "Flags (can be combined, e.g. -tv, -eo, -or, -zr):"
     echo "  -G <url>       Fetch source code/archive/repo from URL (no compiling)"
     echo "  -e <archive>   Extract .zip, .tar.gz, .tgz, or .tar.xz (no compiling)"
-    echo "  -o <target>    Compile a .c file or directory of .c files and open folder"
+    echo "  -o <target>    Compile a .c file, directory, Makefile, CMake, or Linux kernel"
     echo "  -z <url>       All-in-one: Fetch, Extract (if archive), and Compile"
     echo "  -r [binary]    Run a compiled executable standalone or after -o / -z"
     echo "  -t             Print ASCII logo"
@@ -327,33 +327,32 @@ print_manual() {
     print_logo
     echo ""
     echo -e "${ACCENT}NAME${NC}"
-    echo -e "    ${WHITE}theory${NC} - modular C source fetcher, extractor, and compiler (v$VERSION)"
+    echo -e "    ${WHITE}theory${NC} - modular C source, build-system, and Linux kernel compiler (v$VERSION)"
     echo ""
     echo -e "${ACCENT}SYNOPSIS${NC}"
     echo -e "    ${WHITE}theory${NC} [-tvmeGozr] [--install] [TARGET]"
     echo ""
     echo -e "${ACCENT}DESCRIPTION${NC}"
     echo "    Theory separates fetching (-G), extracting (-e), compiling (-o), and"
-    echo "    executing (-r) into modular flags that can be used individually, chained"
-    echo "    together, or run all at once with -z."
+    echo "    executing (-r) into modular flags. It automatically detects Linux kernel"
+    echo "    trees (Kbuild/defconfig), Makefiles, CMake projects, and raw C files."
     echo ""
     echo -e "${ACCENT}OPTIONS${NC}"
     echo -e "    ${WHITE}-G <url>${NC}"
     echo "        Fetches source code from any URL (Git repo without .git bloat,"
     echo "        raw source file, or remote archive) into the current directory."
-    echo "        Does not extract or compile unless paired with -e or -o."
     echo ""
     echo -e "    ${WHITE}-e <archive>${NC}"
     echo "        Extracts a .zip, .tar.gz, .tgz, or .tar.xz archive into a"
     echo "        local folder. Does not compile unless paired with -o."
     echo ""
     echo -e "    ${WHITE}-o <file.c | dir>${NC}"
-    echo "        Compiles a single .c file or all .c files inside a directory"
-    echo "        using GCC ($GCC_FLAGS) and opens the output directory."
+    echo "        Compiles a single .c file, a multi-file C directory, a Makefile/"
+    echo "        CMake project, or a full Linux kernel source tree using all cores."
     echo ""
     echo -e "    ${WHITE}-z <url>${NC}"
     echo "        All-in-one shortcut: fetches from <url>, extracts if it is an"
-    echo "        archive, and compiles all C source files inside."
+    echo "        archive, and compiles using the appropriate build system."
     echo ""
     echo -e "    ${WHITE}-r [executable]${NC}"
     echo "        Executes a binary standalone (e.g. theory -r ./main) or runs the"
@@ -371,20 +370,16 @@ print_manual() {
     echo -e "    ${WHITE}--install${NC}"
     echo "        Installs Theory into ~/bin/theory, makes it executable, and"
     echo "        adds ~/bin to your ~/.bashrc and ~/.zshrc PATH automatically."
-    echo "        (Run via 'bash Theory-Compiler/theory --install' on a fresh system.)"
     echo ""
     echo -e "${ACCENT}EXAMPLES${NC}"
-    echo -e "    ${DIM}# Install Theory on a new system${NC}"
-    echo "    bash Theory-Compiler/theory --install"
+    echo -e "    ${DIM}# Compile a Linux kernel source directory${NC}"
+    echo "    theory -o ./linux-6.12.6"
+    echo ""
+    echo -e "    ${DIM}# Fetch, extract, and compile a kernel tarball in one command${NC}"
+    echo "    theory -z https://kernel.org"
     echo ""
     echo -e "    ${DIM}# Compile main.c and immediately run the program${NC}"
     echo "    theory -or main.c"
-    echo ""
-    echo -e "    ${DIM}# Run an already-compiled executable standalone${NC}"
-    echo "    theory -r ./main"
-    echo ""
-    echo -e "    ${DIM}# Fetch, extract, compile, and run a remote project in one step${NC}"
-    echo "    theory -zr https://example.com"
     echo ""
 }
 
@@ -524,7 +519,7 @@ do_extract() {
     LAST_TARGET="./$folder_name"
 }
 
-# Step 3: Compile a single .c file or all .c files in a directory
+# Step 3: Compile single file, directory, Makefile, CMake, or Linux Kernel
 do_compile() {
     local target="$1"
 
@@ -550,24 +545,102 @@ do_compile() {
             exit 1
         fi
     elif [ -d "$target" ]; then
+        # Unwrap single top-level directory inside extracted archives (e.g. linux-6.12.6/linux-6.12.6)
+        local build_dir="$target"
+        local subdirs=()
+        while IFS= read -r -d '' d; do
+            subdirs+=("$d")
+        done < <(find "$target" -mindepth 1 -maxdepth 1 -print0)
+
+        if [ ${#subdirs[@]} -eq 1 ] && [ -d "${subdirs[0]}" ]; then
+            build_dir="${subdirs[0]}"
+        fi
+
+        local cores
+        cores=$(nproc 2>/dev/null || echo 1)
+
+        # Case A: Linux Kernel Source Tree (Kconfig + arch/ + kernel/)
+        if [ -f "$build_dir/Kconfig" ] && [ -d "$build_dir/arch" ] && [ -d "$build_dir/kernel" ]; then
+            echo "🐧 Linux kernel source tree detected in '$build_dir'!"
+            progress_bar
+
+            if [ ! -f "$build_dir/.config" ]; then
+                echo "⚙️  Generating default kernel config (make defconfig)..."
+                if ! make -C "$build_dir" defconfig; then
+                    echo "❌ Failed to generate kernel .config (ensure flex, bison, bc, libelf, and pahole are installed)."
+                    exit 1
+                fi
+            fi
+
+            echo "🔨 Compiling Linux kernel using $cores CPU core(s)..."
+            if make -C "$build_dir" -j"$cores"; then
+                local kimage
+                kimage=$(find "$build_dir/arch" -name "bzImage" -o -name "Image" 2>/dev/null | head -n 1)
+                echo "✅ Linux kernel compilation successful!"
+                [ -n "$kimage" ] && echo "💿 Kernel image: $kimage"
+                IS_KERNEL_BUILD=true
+                [ "$AUTO_OPEN_DIR" = "true" ] && echo "📂 Opening file manager..."
+                open_dir "$build_dir"
+            else
+                echo "❌ Kernel compilation failed."
+                exit 1
+            fi
+            return
+        fi
+
+        # Case B: Standard Makefile Project
+        if [ -f "$build_dir/Makefile" ] || [ -f "$build_dir/makefile" ] || [ -f "$build_dir/GNUmakefile" ]; then
+            echo "🛠️  Makefile detected in '$build_dir'. Building with make -j$cores..."
+            progress_bar
+
+            if make -C "$build_dir" -j"$cores"; then
+                echo "✅ Build successful in '$build_dir'!"
+                COMPILED_BIN=$(find "$build_dir" -maxdepth 2 -type f -executable ! -name "*.sh" ! -name "*.py" 2>/dev/null | head -n 1)
+                [ "$AUTO_OPEN_DIR" = "true" ] && echo "📂 Opening file manager..."
+                open_dir "$build_dir"
+            else
+                echo "❌ Make build failed."
+                exit 1
+            fi
+            return
+        fi
+
+        # Case C: CMake Project
+        if [ -f "$build_dir/CMakeLists.txt" ]; then
+            echo "📐 CMakeLists.txt detected in '$build_dir'. Configuring & building..."
+            progress_bar
+
+            if cmake -S "$build_dir" -B "$build_dir/build" && cmake --build "$build_dir/build" -j"$cores"; then
+                echo "✅ CMake build successful in '$build_dir/build'!"
+                COMPILED_BIN=$(find "$build_dir/build" -maxdepth 2 -type f -executable 2>/dev/null | head -n 1)
+                [ "$AUTO_OPEN_DIR" = "true" ] && echo "📂 Opening file manager..."
+                open_dir "$build_dir/build"
+            else
+                echo "❌ CMake build failed."
+                exit 1
+            fi
+            return
+        fi
+
+        # Case D: Raw Multi-File C Directory
         local cfiles=()
         while IFS= read -r -d '' file; do
             cfiles+=("$file")
-        done < <(find "$target" -name "*.c" -print0)
+        done < <(find "$build_dir" -name "*.c" -print0)
 
         if [ ${#cfiles[@]} -eq 0 ]; then
-            echo "❌ Error: No .c source files found in '$target'."
+            echo "❌ Error: No .c source files or build system found in '$build_dir'."
             exit 1
         fi
 
-        local dir_clean=$(basename "$target")
+        local dir_clean=$(basename "$build_dir")
         local out_name="${dir_clean}_out"
         [ "$dir_clean" = "." ] && out_name="output"
 
-        echo "🔨 Compiling ${#cfiles[@]} C file(s) from $target..."
+        echo "🔨 Compiling ${#cfiles[@]} C file(s) from $build_dir..."
         progress_bar
 
-        if gcc $GCC_FLAGS -I"$target" -o "./$out_name" "${cfiles[@]}"; then
+        if gcc $GCC_FLAGS -I"$build_dir" -o "./$out_name" "${cfiles[@]}"; then
             echo "✅ Compilation successful: ./$out_name"
             COMPILED_BIN="./$out_name"
             [ "$AUTO_OPEN_DIR" = "true" ] && echo "📂 Opening file manager..."
@@ -581,6 +654,11 @@ do_compile() {
 
 # Step 4: Execute compiled binary (prefers local ./file first)
 do_run() {
+    if [ "$IS_KERNEL_BUILD" = "true" ]; then
+        echo "ℹ️  Skipping direct execution (-r): compiled output is a bootable Linux kernel image."
+        return
+    fi
+
     local run_target="$COMPILED_BIN"
 
     if [ -z "$run_target" ]; then
@@ -662,6 +740,7 @@ done
 shift $((OPTIND - 1))
 LAST_TARGET="$1"
 COMPILED_BIN=""
+IS_KERNEL_BUILD=false
 
 # Execute info flags in order
 $FLAG_T && print_logo
