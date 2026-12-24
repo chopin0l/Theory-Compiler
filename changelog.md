@@ -2,6 +2,12 @@
 
 All notable changes to **Theory** are documented in this file.
 
+## [1.1]
+- **Installer Auto-Cleanup (`--install`):** Automatically deletes the cloned `Theory-Compiler` directory after copying `theory` into `~/bin/theory`.
+- **Local Binary Priority (`-r`):** Updated `-r` to check `./<binary>` in the current directory first so names like `test` don't collide with built-in system binaries.
+- **All-in-One Compiler Preset:** Added `-O2 -Wall -Wextra -lm` to the interactive `--edit` compiler options menu.
+- **Security Hardening:** Restored SHA-256 password verification on `--edit` so settings remain locked behind your admin password.
+
 ## [1.0] - Initial Public Release
 - **Public Self-Installer (`--install`):** Made `--install` accessible without admin credentials so users can install Theory to `~/bin` and configure `$PATH` with one command.
 - **Smart All-in-One Pipeline (`-z`):** Automatically detects whether fetched content is an archive (extracts before compiling) or a single `.c` file / Git repository (compiles directly).

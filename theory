@@ -1,6 +1,6 @@
 #!/bin/bash
 
-VERSION="1.0"
+VERSION="1.1"
 ADMIN_HASH="f646795992c717a5de318d8e6339a06f594d3fd394913ba9854eed17801e24d5"
 GCC_FLAGS="-Wall -Wextra"
 BAR_DURATION="3"
@@ -79,10 +79,12 @@ verify_admin() {
     fi
 }
 
-# Public installer / PATH setup (works via 'bash theory --install' or './theory --install')
+# Public installer / PATH setup
 install_theory() {
     local script_path
     script_path="$(realpath "$0" 2>/dev/null || echo "$0")"
+    local source_dir
+    source_dir="$(dirname "$script_path")"
     local target_dir="$HOME/bin"
     local target_file="$target_dir/theory"
 
@@ -102,6 +104,12 @@ install_theory() {
             updated_rc=true
         fi
     done
+
+    if [ "$(basename "$source_dir")" = "Theory-Compiler" ] && [ "$source_dir" != "$target_dir" ]; then
+        cd "$HOME" || true
+        rm -rf "$source_dir"
+        echo "🧹 Cleaned up temporary folder: $source_dir"
+    fi
 
     echo "✅ Theory v$VERSION installed to $target_file!"
     if $updated_rc; then
@@ -152,7 +160,7 @@ admin_edit() {
         case "$choice" in
             1)
                 echo ""
-                read -rp "Enter new version number (e.g. 1.1): " new_ver
+                read -rp "Enter new version number (e.g. 1.2): " new_ver
                 new_ver="${new_ver#v}"
                 if [ -n "$new_ver" ]; then
                     VERSION="$new_ver"
@@ -205,13 +213,15 @@ admin_edit() {
                 echo "  1) Standard with Warnings (-Wall -Wextra)"
                 echo "  2) Fast Optimization (-O2 -Wall)"
                 echo "  3) Math Library Included (-Wall -Wextra -lm)"
-                echo "  4) Minimal / No Warnings (-O0)"
-                read -rp "Pick preset [1-4]: " preset
+                echo "  4) All-in-One (-O2 -Wall -Wextra -lm)"
+                echo "  5) Minimal / No Warnings (-O0)"
+                read -rp "Pick preset [1-5]: " preset
                 case "$preset" in
                     1) GCC_FLAGS="-Wall -Wextra" ;;
                     2) GCC_FLAGS="-O2 -Wall" ;;
                     3) GCC_FLAGS="-Wall -Wextra -lm" ;;
-                    4) GCC_FLAGS="-O0" ;;
+                    4) GCC_FLAGS="-O2 -Wall -Wextra -lm" ;;
+                    5) GCC_FLAGS="-O0" ;;
                     *) echo "❌ Invalid choice."; sleep 1; continue ;;
                 esac
                 sed -i "s/^GCC_FLAGS=\"[^\"]*\"/GCC_FLAGS=\"$GCC_FLAGS\"/" "$script_path"
@@ -249,19 +259,19 @@ admin_edit() {
                 ;;
             7)
                 echo ""
-                read -rp "⚠️  Reset all settings to factory defaults (v1.0)? [y/N]: " confirm
+                read -rp "⚠️  Reset all settings to factory defaults (v1.1)? [y/N]: " confirm
                 if [[ "$confirm" =~ ^[Yy]$ ]]; then
-                    VERSION="1.0"
+                    VERSION="1.1"
                     GCC_FLAGS="-Wall -Wextra"
                     BAR_DURATION="3"
                     AUTO_OPEN_DIR="true"
                     THEME="sunset"
-                    sed -i 's/^VERSION="[^"]*"/VERSION="1.0"/' "$script_path"
+                    sed -i 's/^VERSION="[^"]*"/VERSION="1.1"/' "$script_path"
                     sed -i 's/^GCC_FLAGS="[^"]*"/GCC_FLAGS="-Wall -Wextra"/' "$script_path"
                     sed -i 's/^BAR_DURATION="[^"]*"/BAR_DURATION="3"/' "$script_path"
                     sed -i 's/^AUTO_OPEN_DIR="[^"]*"/AUTO_OPEN_DIR="true"/' "$script_path"
                     sed -i 's/^THEME="[^"]*"/THEME="sunset"/' "$script_path"
-                    echo -e "${GREEN}🔄 Reset to factory defaults (v1.0)!${NC}"
+                    echo -e "${GREEN}🔄 Reset to factory defaults (v1.1)!${NC}"
                 else
                     echo "Reset cancelled."
                 fi
@@ -361,11 +371,11 @@ print_manual() {
     echo -e "    ${WHITE}--install${NC}"
     echo "        Installs Theory into ~/bin/theory, makes it executable, and"
     echo "        adds ~/bin to your ~/.bashrc and ~/.zshrc PATH automatically."
-    echo "        (Run via 'bash theory --install' on a fresh system.)"
+    echo "        (Run via 'bash Theory-Compiler/theory --install' on a fresh system.)"
     echo ""
     echo -e "${ACCENT}EXAMPLES${NC}"
     echo -e "    ${DIM}# Install Theory on a new system${NC}"
-    echo "    bash ~/Downloads/theory --install"
+    echo "    bash Theory-Compiler/theory --install"
     echo ""
     echo -e "    ${DIM}# Compile main.c and immediately run the program${NC}"
     echo "    theory -or main.c"
@@ -439,7 +449,6 @@ do_fetch() {
         raw_url="https://$raw_url"
     fi
 
-    # Convert GitHub web 'blob' URLs to direct raw file URLs automatically
     if [[ "$raw_url" =~ ^https://github\.com/([^/]+)/([^/]+)/blob/(.+)$ ]]; then
         raw_url="https://githubusercontent.com{BASH_REMATCH[1]}/${BASH_REMATCH[2]}/${BASH_REMATCH[3]}"
     fi
@@ -570,13 +579,13 @@ do_compile() {
     fi
 }
 
-# Step 4: Execute compiled binary (works standalone or after -o / -z)
+# Step 4: Execute compiled binary (prefers local ./file first)
 do_run() {
     local run_target="$COMPILED_BIN"
 
     if [ -z "$run_target" ]; then
         run_target="$LAST_TARGET"
-        if [ ! -x "$run_target" ] && [ -x "./$run_target" ]; then
+        if [ -x "./$run_target" ]; then
             run_target="./$run_target"
         fi
     fi
@@ -668,7 +677,6 @@ if $FLAG_G || $FLAG_E || $FLAG_O || $FLAG_R; then
 
     $FLAG_G && do_fetch "$LAST_TARGET"
 
-    # Extract if -e was explicitly passed, OR if -z was passed and the fetched file is an archive
     if $FLAG_E || { $FLAG_Z && [[ "$LAST_TARGET" =~ \.(zip|tar\.gz|tgz|tar\.xz)$ ]]; }; then
         do_extract "$LAST_TARGET"
     fi
